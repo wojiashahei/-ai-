@@ -1,0 +1,805 @@
+{
+  "name": "ai完成毕业论文简单版",
+  "nodes": [
+    {
+      "parameters": {
+        "formTitle": "自动生成论文",
+        "formDescription": "把你的格式要求写下来",
+        "formFields": {
+          "values": [
+            {
+              "fieldLabel": "格式要求",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "你的基本信息",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "需要多少字",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "选一个模型",
+              "fieldType": "dropdown",
+              "fieldOptions": {
+                "values": [
+                  {
+                    "option": "deepseek（推荐）"
+                  },
+                  {
+                    "option": "Gemini"
+                  },
+                  {
+                    "option": "千问模型"
+                  },
+                  {
+                    "option": "openai"
+                  }
+                ]
+              },
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "主题",
+              "requiredField": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.formTrigger",
+      "typeVersion": 2.3,
+      "position": [
+        -112,
+        224
+      ],
+      "id": "9c2be2d7-6e7a-40b2-bb1c-fde0802da096",
+      "name": "On form submission",
+      "webhookId": "9c74c785-7e13-4b0a-a78b-821ec0676ede"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=你是一个写毕业论文的专家，这是格式要求： {{ $json['格式要求'] }}，基本信息是：{{ $json['你的基本信息'] }}，需要的字数：{{ $json['需要多少字'] }}，主题是：{{ $json['主题'] }}，你需要返回论文的html格式，以便后续操作。我会把工作流循环通向你，每次你只专注写一部分，你写过的内容我会压缩一下放在你的memory中，如果内容为空，则说明你还没开始写。如果memory中没有下列情况，比如：只有你写的第三四五部分没有一二部分，说明我给清除了，不用管，继续写。最后告诉我有没有都写完。",
+        "options": {
+          "systemMessage": "你是一个写论文的老手，会用各种技巧去降低查重率与降低ai查重率，帮助用户写他们的论文"
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 2.2,
+      "position": [
+        256,
+        224
+      ],
+      "id": "54be7661-62d0-491f-a6a5-0dacab93205e",
+      "name": "AI Agent"
+    },
+    {
+      "parameters": {
+        "operation": "write",
+        "fileName": "你桌面文件夹的路径",
+        "options": {
+          "append": true
+        }
+      },
+      "type": "n8n-nodes-base.readWriteFile",
+      "typeVersion": 1,
+      "position": [
+        784,
+        224
+      ],
+      "id": "482f28e6-7755-4e5d-aff6-16c6aa7f5620",
+      "name": "Read/Write Files from Disk",
+      "alwaysOutputData": false,
+      "retryOnFail": true
+    },
+    {
+      "parameters": {
+        "sessionIdType": "customKey",
+        "sessionKey": "my_lunwen",
+        "contextWindowLength": 2
+      },
+      "type": "@n8n/n8n-nodes-langchain.memoryBufferWindow",
+      "typeVersion": 1.3,
+      "position": [
+        400,
+        464
+      ],
+      "id": "a0b65dc6-eb89-4ea5-91b6-9f742bf81570",
+      "name": "Simple Memory"
+    },
+    {
+      "parameters": {
+        "jsCode": "// 从AI输出中获取HTML文本（根据实际字段名调整，例如$json.htmlContent）\nconst htmlText = $input.first().json.output;\n\n// 如果HTML文本为空，抛出错误提示\nif (!htmlText) {\n  throw new Error(\"未获取到AI生成的HTML内容\");\n}\n\n// 将HTML文本转换为Buffer（二进制）\nconst buffer = Buffer.from(htmlText, 'utf8');\n\n// 输出二进制数据，键名为`data`（必须是这个名称，文件节点会读取它）\nreturn [{\n  binary: {\n    data: {\n      data: buffer,         // 二进制数据\n      mimeType: 'text/html', // MIME类型（HTML文件固定为text/html）\n      fileExtension: 'html'  // 文件扩展名\n    }\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        608,
+        224
+      ],
+      "id": "0a1653c7-ed9e-4840-a669-305fcb07972c",
+      "name": "Code in JavaScript"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ $('AI Agent').item.json.output }}看看里面说的有没有输出完，输出完了你就输出“是”，没有则输出“否”。",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 2.2,
+      "position": [
+        976,
+        224
+      ],
+      "id": "19519ad7-7d98-4269-9b5d-ad42d5c64ba9",
+      "name": "AI Agent1"
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.output }}",
+                    "rightValue": "是",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "id": "bb9ca08c-fe7b-48ea-bdf0-a9077aa98fc0"
+                  }
+                ],
+                "combinator": "and"
+              }
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "d2c3142a-0250-4c6d-bb27-a84315be4db7",
+                    "leftValue": "={{ $json.output }}",
+                    "rightValue": "否",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals",
+                      "name": "filter.operator.equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              }
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.3,
+      "position": [
+        1312,
+        240
+      ],
+      "id": "d2e46656-35d0-4427-a3c2-42a7b4b31ef0",
+      "name": "Switch"
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.toolSerpApi",
+      "typeVersion": 1,
+      "position": [
+        544,
+        560
+      ],
+      "id": "beb6a2fe-43bf-44d0-9381-0a608df3c5c6",
+      "name": "SerpAPI",
+      "credentials": {
+        "serpApi": {
+          "id": "lOfh19TEeB4ruTAH",
+          "name": "SerpAPI account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "formTitle": "自动生成论文",
+        "formDescription": "把你的格式要求写下来",
+        "formFields": {
+          "values": [
+            {
+              "fieldLabel": "格式要求",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "你的基本信息",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "需要多少字",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "选一个模型",
+              "fieldType": "dropdown",
+              "fieldOptions": {
+                "values": [
+                  {
+                    "option": "deepseek（推荐）"
+                  },
+                  {
+                    "option": "Gemini"
+                  },
+                  {
+                    "option": "千问模型"
+                  },
+                  {
+                    "option": "openai"
+                  }
+                ]
+              },
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "主题",
+              "requiredField": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.formTrigger",
+      "typeVersion": 2.3,
+      "position": [
+        -112,
+        -464
+      ],
+      "id": "2a4f783c-0f54-47b9-944d-64525a4a9adc",
+      "name": "On form submission1",
+      "webhookId": "3ab6a45e-887f-4b6c-80ab-8a40d48684c5"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.deepseek.com/v1/chat/completions",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"model\": \"deepseek-chat\",\n  \"messages\": [\n    {\n      \"role\": \"user\",\n      \"content\": \"你是一个写毕业论文的专家，这是格式要求：{{ $json['格式要求'] }} ，基本信息是：{{ $json['你的基本信息'] }}，没有给你的不用管，空那就行。需要的字数：200，主题是：{{ $json['主题'] }}，你需要返回论文的html格式，以便后续操作。每次返回需要包含两个部分：text：当前批次文本；sate：这个一定要都单独存在独立字段里，是否该论文已经全部生成完，如果是则回复“是”，没则回复“否”。我会把工作流循环通向你，每次你只专注写一部分，你写过的内容我会压缩一下放在你的memory中，如果内容为空，则说明你还没开始写。如果memory中没有下列情况，比如：只有你写的第三四五部分没有一二部分，说明我给清除了，不用管，直接接着继续写，不需要再写以前你可能写过的，如标题头等。最后告诉我有没有都写完。\"\n    }\n  ],\n  \"temperature\": 1,\n  \"max_tokens\": 4096\n}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        112,
+        -464
+      ],
+      "id": "6925c1a3-811e-4162-b93d-e7e1727f806b",
+      "name": "HTTP Request1"
+    },
+    {
+      "parameters": {
+        "operation": "write",
+        "fileName": "C:\\\\Users\\\\许景淇000\\\\Desktop\\\\666.html",
+        "options": {
+          "append": true
+        }
+      },
+      "type": "n8n-nodes-base.readWriteFile",
+      "typeVersion": 1,
+      "position": [
+        464,
+        -160
+      ],
+      "id": "ba920a04-b4e4-4609-b160-f0bb2538f8b2",
+      "name": "Read/Write Files from Disk1",
+      "alwaysOutputData": false,
+      "retryOnFail": true
+    },
+    {
+      "parameters": {
+        "jsCode": "// 从AI输出中获取HTML文本（根据实际字段名调整，例如$json.htmlContent）\nconst htmlText = $('HTTP Request1').first().json.choices[0].message.content;\n\n// 如果HTML文本为空，抛出错误提示\nif (!htmlText) {\n  throw new Error(\"未获取到AI生成的HTML内容\");\n}\n\n// 将HTML文本转换为Buffer（二进制）\nconst buffer = Buffer.from(htmlText, 'utf8');\n\n// 输出二进制数据，键名为`data`（必须是这个名称，文件节点会读取它）\nreturn [{\n  binary: {\n    data: {\n      data: buffer,         // 二进制数据\n      mimeType: 'text/html', // MIME类型（HTML文件固定为text/html）\n      fileExtension: 'html'  // 文件扩展名\n    }\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        160,
+        -176
+      ],
+      "id": "3885caab-6acd-45d2-a58b-adbfe8f0a2e3",
+      "name": "Code in JavaScript1"
+    },
+    {
+      "parameters": {
+        "mode": "insert",
+        "messages": {
+          "messageValues": [
+            {
+              "message": "=这是你之前写的内容：{{ $json.output }}。如果什么都没有，则说明你还没写"
+            }
+          ]
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.memoryManager",
+      "typeVersion": 1.1,
+      "position": [
+        1184,
+        -688
+      ],
+      "id": "106e349a-fd9c-4f66-88e2-d80f49c8cb5e",
+      "name": "Chat Memory Manager"
+    },
+    {
+      "parameters": {
+        "sessionIdType": "customKey",
+        "sessionKey": "am",
+        "contextWindowLength": 2
+      },
+      "type": "@n8n/n8n-nodes-langchain.memoryBufferWindow",
+      "typeVersion": 1.3,
+      "position": [
+        1200,
+        -432
+      ],
+      "id": "43553d48-2038-46d2-a48f-a6b25e4d8cdf",
+      "name": "Simple Memory2"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=帮我做总结摘要工作，以最简洁的语言，文本如下：{{ $json.raw }}，因为你是配合另一个写论文的ai工作的，所以我需要你总结的要让另一个ai知道他写到哪段了。记住，你只需要输出摘要过的文本，其他什么都不用说。",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 2.2,
+      "position": [
+        768,
+        -432
+      ],
+      "id": "c46afe9b-4ed9-408e-b8f1-c478811e313c",
+      "name": "AI Agent2"
+    },
+    {
+      "parameters": {
+        "jsCode": "// 获取DeepSeek的原始返回（假设在$json.choices[0].message.content中）\nconst rawResponse = $input.first().json.choices[0].message.content.trim();\n\ntry {\n  // 解析JSON\n  const parsed = JSON.parse(rawResponse);\n  \n  // 输出两个独立字段\n  return [{\n    json: {\n      // 第一部分：论文内容\n      text: parsed.text || \"\",\n      // 第二部分：随机数字\n      state: parsed.sate || null\n    }\n  }];\n} catch (error) {\n  // 处理解析失败（如模型格式错误）\n  return [{\n    json: {\n      error: \"格式错误，无法解析\",\n      raw: rawResponse\n    }\n  }];\n}"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        320,
+        -464
+      ],
+      "id": "27173c93-7a4e-42c4-824c-5542cf0460af",
+      "name": "分离代码"
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $('分离代码').item.json.state }}",
+                    "rightValue": "null",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "id": "81710007-71a9-4896-85e6-ef4cfffcc41e"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "null"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "b068f0ab-5709-4c23-8da1-b29fbf8a75cb",
+                    "leftValue": "={{ $('分离代码').item.json.state }}",
+                    "rightValue": "否",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals",
+                      "name": "filter.operator.equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "否"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "e89d7680-97d2-49db-bf6d-ecfbfe38c49c",
+                    "leftValue": "={{ $('分离代码').item.json.error }}",
+                    "rightValue": " 格式错误，无法解析",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals",
+                      "name": "filter.operator.equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "错误"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.3,
+      "position": [
+        1600,
+        -720
+      ],
+      "id": "5b1eb9d0-5cde-4aa1-950f-a208171cd668",
+      "name": "Switch2"
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "mode": "list",
+          "value": "gpt-4.1-mini"
+        },
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.2,
+      "position": [
+        752,
+        -208
+      ],
+      "id": "7cbceba6-b969-43fe-bfb8-dc56a359ee32",
+      "name": "OpenAI Chat Model"
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "mode": "list",
+          "value": "claude-sonnet-4-20250514",
+          "cachedResultName": "Claude 4 Sonnet"
+        },
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatAnthropic",
+      "typeVersion": 1.3,
+      "position": [
+        128,
+        432
+      ],
+      "id": "a1b66270-bc47-4e3e-ba38-cc895eceeed0",
+      "name": "Anthropic Chat Model"
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatAzureOpenAi",
+      "typeVersion": 1,
+      "position": [
+        848,
+        432
+      ],
+      "id": "9dd5f7e7-096b-46a0-aec8-d36de6774fe6",
+      "name": "Azure OpenAI Chat Model"
+    }
+  ],
+  "pinData": {
+    "On form submission": [
+      {
+        "json": {
+          "格式要求": "正常的就行",
+          "你的基本信息": "22级北大电子系学生",
+          "需要多少字": "3000",
+          "选一个模型": "deepseek（推荐）",
+          "主题": "基于stm32单片机的浇花系统论文报告",
+          "submittedAt": "2025-10-21T05:01:43.163-04:00",
+          "formMode": "test"
+        }
+      }
+    ],
+    "AI Agent2": [
+      {
+        "json": {
+          "output": "论文标题：基于STM32的人脸识别系统设计与实现  \n作者：李刚（清华大学信息工程学院）  \n摘要：设计并实现了一种基于STM32微控制器的嵌入式人脸识别系统，结合优化算法，在资源受限环境下实现实时识别。  \n关键词：STM32；人脸识别；嵌入式系统；图像处理  \n当前进度：已完成引言部分，介绍了人脸识别技术的优势及传统PC平台的局限性，提出基于STM32F407的嵌入式解决方案。"
+        }
+      }
+    ]
+  },
+  "connections": {
+    "On form submission": {
+      "main": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Agent": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Simple Memory": {
+      "ai_memory": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_memory",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript": {
+      "main": [
+        [
+          {
+            "node": "Read/Write Files from Disk",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read/Write Files from Disk": {
+      "main": [
+        [
+          {
+            "node": "AI Agent1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Agent1": {
+      "main": [
+        [
+          {
+            "node": "Switch",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Switch": {
+      "main": [
+        [],
+        [
+          {
+            "node": "AI Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "SerpAPI": {
+      "ai_tool": [
+        []
+      ]
+    },
+    "On form submission1": {
+      "main": [
+        [
+          {
+            "node": "HTTP Request1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript1": {
+      "main": [
+        [
+          {
+            "node": "Read/Write Files from Disk1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Request1": {
+      "main": [
+        [
+          {
+            "node": "分离代码",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Code in JavaScript1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Simple Memory2": {
+      "ai_memory": [
+        [
+          {
+            "node": "Chat Memory Manager",
+            "type": "ai_memory",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Chat Memory Manager": {
+      "main": [
+        [
+          {
+            "node": "Switch2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read/Write Files from Disk1": {
+      "main": [
+        []
+      ]
+    },
+    "AI Agent2": {
+      "main": [
+        [
+          {
+            "node": "Chat Memory Manager",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "分离代码": {
+      "main": [
+        [
+          {
+            "node": "AI Agent2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Switch2": {
+      "main": [
+        [
+          {
+            "node": "HTTP Request1",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "HTTP Request1",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "HTTP Request1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Agent2",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Anthropic Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Azure OpenAI Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Agent1",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "63194e34-9a2d-4c8d-bc07-cd6b9559cf3a",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "e35805f864bace177464e4d82a4946e19b657affa4b2b8ac1e76de40399f9d4e"
+  },
+  "id": "l5jgXhFNszW1xLyH",
+  "tags": []
+}
